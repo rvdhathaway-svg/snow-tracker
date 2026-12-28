@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sugarbush Snow Tracker</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M2 27 13 7l5 9 3-5 9 16z' fill='%23257de0'/></svg>">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<link rel="stylesheet" href="style.css">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0e3d7e">
+<meta name="apple-mobile-web-app-title" content="Snow">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="manifest" href="manifest.json">
+</head>
+<body>
+<header>
+  <h1>Snow Tracker</h1>
+  <div class="status">
+    <p id="updated" role="status">Loading…</p>
+    <button id="refresh" type="button">Refresh now</button>
+  </div>
+</header>
+<div id="banners"></div>
+<main>
+  <nav id="tabs" aria-label="Choose a resort"></nav>
+  <section id="storm" aria-live="off"></section>
+  <section>
+    <h2 id="cond-title">Conditions right now</h2>
+    <p class="note" id="cond-note"></p>
+    <div id="cond"></div>
+    <div id="timeline"></div>
+  </section>
+  <section>
+    <div class="head"><h2 id="chart-title">Snow by day</h2>
+      <div class="switch" role="group" aria-label="Chart range">
+        <button type="button" data-view="48h">Next 48 hours</button><button type="button" data-view="7d">7 days</button>
+      </div></div>
+    <p class="note" id="chart-note"></p>
+    <div id="chart"></div>
+  </section>
+  <section>
+    <h2 id="sources-title">What each forecast says</h2>
+    <p class="note" id="table-note"></p>
+    <div class="scroll" id="sourcetable" tabindex="0" role="region" aria-labelledby="sources-title"></div>
+  </section>
+  <section>
+    <h2 id="compare-title">All five mountains</h2>
+    <p class="note">Average of the weather models, in inches, at upper-mountain elevation.</p>
+    <div class="scroll" id="compare" tabindex="0" role="region" aria-labelledby="compare-title"></div>
+  </section>
+  <section>
+    <div class="head"><h2>Radar forecast</h2><p id="radar-time"></p></div>
+    <div id="map"></div>
+    <div class="radarbar"><button type="button" id="play">Pause</button>
+      <input type="range" id="frame" min="0" max="0" value="0" aria-label="Forecast time"></div>
+    <p class="key"><span><i style="background:#2f9e4f"></i>Rain</span><span><i style="background:#2f86c1"></i>Snow</span><span><i style="background:#d7382c"></i>Freezing rain</span><span><i style="background:#8a78bd"></i>Sleet</span></p>
+    <p class="note" id="radar-note"></p>
+  </section>
+  <section>
+    <h2 id="reports-title">Resort snow reports</h2>
+    <p class="note" id="reports-note"></p>
+    <div class="scroll" id="reports" tabindex="0" role="region" aria-labelledby="reports-title"></div>
+  </section>
+  <section>
+    <h2>Snow stakes and webcams</h2>
+    <div id="cams"></div>
+  </section>
+  <section id="notes-section">
+    <h2>From the forecasters</h2>
+    <p class="note" id="notes-time"></p>
+    <div id="notes"></div>
+  </section>
+  <section>
+    <h2>Where the data comes from</h2>
+    <div id="feeds"></div>
+  </section>
+</main>
+<div id="tip" role="tooltip" hidden></div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script src="config.js"></script>
+<script src="sources.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
