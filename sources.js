@@ -59,7 +59,7 @@ const SNOW = (() => {
     },
     async weather() {
       const rows = await openMeteo({ daily: 'temperature_2m_max,temperature_2m_min,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant,precipitation_probability_max,rain_sum,sunset',
-        hourly: 'visibility,cloud_cover,apparent_temperature', current: 'temperature_2m,apparent_temperature,relative_humidity_2m,visibility,cloud_cover,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m,freezing_level_height' });
+        hourly: 'visibility,cloud_cover,apparent_temperature,wind_gusts_10m,weather_code', current: 'temperature_2m,apparent_temperature,relative_humidity_2m,visibility,cloud_cover,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m,freezing_level_height' });
       return perResort((r, i) => ({ daily: rows[i].daily, hourly: rows[i].hourly, current: rows[i].current }));
     },
     // Weather Service amounts come in multi-hour blocks (mm); spread each over its hours.

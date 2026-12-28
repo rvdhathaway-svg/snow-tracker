@@ -92,6 +92,51 @@ const ICON = {
   powder: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 2v20M3.3 7l17.4 10M20.7 7 3.3 17M9 3.5l3 3 3-3M9 20.500l3-3 3 3"/></svg>',
   warn: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20zM12 10v4M12 17v.01"/></svg>'
 };
+const line = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+Object.assign(ICON, {
+  sun: line('M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 2v2M12 20v2M2 12h2M20 12h2M4.900 4.900l1.400 1.400M17.700 17.700l1.400 1.400M4.900 19.100l1.400-1.400M17.700 6.300l1.400-1.400'),
+  rain: line('M7 15a4 4 0 0 1 0-8 5.500 5.500 0 0 1 10.500 1.500A3.300 3.300 0 0 1 17 15M8 18l-1 3M12 18l-1 3M16 18l-1 3'),
+  wind: line('M3 9h11a3 3 0 1 0-3-3M3 13h15a3 3 0 1 1-3 3M3 17h7'),
+  cold: line('M10 14V5a2 2 0 0 1 4 0v9a4 4 0 1 1-4 0M12 9v8'),
+  cloud: line('M7 18a4 4 0 0 1 0-8 5.500 5.500 0 0 1 10.500 1.500A3.300 3.300 0 0 1 17 18z')
+});
+
+// What matters most over the next three ski days at one mountain, most important first.
+// Uses ski hours (8 AM to 4 PM); today drops out after 3 PM.
+function outlook(id) {
+  const w = got('weather', id), r = resort(id);
+  if (!w || !got('models', id)) return null;
+  const d = w.daily, h = w.hourly, from = thisHour(), start = data.now.slice(11, 13) >= '15' ? plusHours(today(), 24).slice(0, 10) : today();
+  const dayWord = x => x === today() ? 'today' : x === plusHours(today(), 24).slice(0, 10) ? 'tomorrow' : part(x, { weekday: 'long' });
+  const list = d.time.map((day, i) => ({ day, i })).filter(x => x.day >= start).slice(0, 3).map(({ day, i }) => {
+    const hrs = h.time.map((t, n) => t >= day + 'T08:00' && t <= day + 'T16:00' && t >= from ? n : -1).filter(n => n >= 0);
+    const vals = k => hrs.map(n => (h[k] || [])[n]).filter(n => n != null), chill = vals('apparent_temperature'), gust = vals('wind_gusts_10m');
+    return { name: dayWord(day), snow: daySpan(id, day).avg || 0, rain: d.rain_sum[i] || 0, high: d.temperature_2m_max[i], low: d.temperature_2m_min[i],
+      cloud: mean(vals('cloud_cover')), see: middle(vals('visibility')), chill: chill.length ? Math.min(...chill) : null,
+      gust: gust.length ? Math.max(...gust) : d.wind_gusts_10m_max[i], ice: vals('weather_code').some(c => [56, 57, 66, 67].includes(c)) };
+  });
+  if (!list.length) return null;
+  const found = [], days = a => a.length === 3 ? 'the next 3 days' : listNames(a.map(x => x.name)), most = (a, f) => a.reduce((x, y) => f(y) > f(x) ? y : x);
+  const add = (icon, look, title, text, days) => found.push({ icon, look, title, text, days });
+  const ice = list.filter(x => x.ice), rain = list.filter(x => x.rain >= 0.1), cold = list.filter(x => x.chill != null && x.chill <= -15), wind = list.filter(x => x.gust >= 45),
+    blue = list.filter(x => x.cloud != null && x.cloud < 30 && x.snow < 0.5 && x.rain < 0.05 && x.gust < 40 && !(x.see < 15840)),
+    warm = list.filter(x => x.high >= 40 && x.rain < 0.05), fog = list.filter(x => x.see != null && x.see < 3300 && x.snow < 1);
+  if (ice.length) add('warn', 'watch', `Icy mix possible ${days(ice)}`, `freezing rain or drizzle possible ${days(ice)}`);
+  if (rain.length) add('rain', 'watch', `Rain ${days(rain)}`, `rain ${days(rain)}, up to ${most(rain, x => x.rain).rain.toFixed(1)}" in a day`);
+  const snow = span(id, from, plusHours(from, 72)).avg, st = findStorm(id);
+  if (snow >= 1) add('powder', 'powder', st && st.from <= from ? 'More snow on the way' : 'Snow on the way', `about ${inches(snow)} of snow in the next 3 days`);
+  if (cold.length) add('cold', 'watch', `Bitter cold ${days(cold)}`, `feels as cold as ${deg(most(cold, x => -x.chill).chill)} ${days(cold)}, so cover your skin`);
+  if (wind.length) add('wind', 'watch', `Strong wind ${days(wind)}`, `gusts up to ${Math.round(most(wind, x => x.gust).gust)} mph ${days(wind)}, which can put lifts on hold`);
+  if (blue.length) add('sun', 'powder', blue.length > 1 ? 'Bluebird days ahead' : `Bluebird day ${blue[0].name}`, `sunny skies ${days(blue)}, with a high of ${deg(most(blue, x => x.high).high)}`);
+  if (warm.length) add('sun', 'watch', `Warm and soft ${days(warm)}`, `highs up to ${deg(most(warm, x => x.high).high)} ${days(warm)}, so expect soft snow`);
+  if (fog.length) add('cloud', 'watch', `Low visibility ${days(fog)}`, `fog or low cloud ${days(fog)}`);
+  if (!found.length) {
+    const highs = list.map(x => Math.round(x.high)), lo = Math.min(...highs), hi = Math.max(...highs), cloud = mean(list.map(x => x.cloud).filter(n => n != null));
+    add('cloud', 'watch', 'Quiet weather ahead', `${cover(cloud).toLowerCase() || 'no big weather'} with highs ${lo === hi ? `near ${deg(hi)}` : `of ${lo} to ${deg(hi)}`} and little or no new snow over the next 3 days`);
+  }
+  const text = found.slice(0, 3).map(f => f.text), up = t => t[0].toUpperCase() + t.slice(1);
+  return { ...found[0], title: `${found[0].title} at ${r.name}`, text: text.map(up).join('. ') + '.' };
+}
 const listNames = a => a.length < 3 ? a.join(' and ') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
 
 function banners() {
@@ -104,6 +149,11 @@ function banners() {
     if (fell.length) lines.push(`Reported in the last 24 hours: ${fell.map(x => `${esc(x.r.name)} ${inches(x.n)}`).join(' · ')}`);
     const names = [...new Set([...fell, ...coming].map(x => x.r.name))];
     html += `<div class="banner powder">${ICON.powder}<strong>Powder alert for ${names.length === data.resorts.length ? 'all seven mountains' : esc(listNames(names))}</strong><div>${lines.join('<br>')}</div></div>`;
+  }
+  // No powder coming to the chosen mountain: say what is most relevant there instead.
+  if (![...coming, ...fell].some(x => x.r.id === selected)) {
+    const o = outlook(selected);
+    if (o) html += `<div class="banner ${o.look}">${ICON[o.icon]}<strong>${esc(o.title)}</strong><div>${esc(o.text)}</div></div>`;
   }
   const groups = {};
   for (const r of data.resorts) for (const a of got('alerts', r.id) || []) {
@@ -134,6 +184,9 @@ function tabs() {
 
 function storm() {
   const r = resort(selected), s = findStorm(selected), t = trend(selected);
+  // Storm first when snow is in the forecast, otherwise weather first.
+  const wx = $('weather-section'), stormFirst = !!s || !got('models', selected);
+  if (stormFirst !== ($('storm').nextElementSibling === wx)) stormFirst ? wx.before($('storm')) : wx.after($('storm'));
   const rows = [];
   if (s) {
     rows.push(['Timing', `${s.from <= thisHour() ? 'Now' : when(s.from)} to ${when(s.to)}, approximately`]);
@@ -142,8 +195,8 @@ function storm() {
   if (t) rows.push(['Trend', Math.abs(t.diff) < 0.3 ? `Steady since ${stamp(t.since)}` : `7-day total ${t.diff > 0 ? 'up' : 'down'} ${inches(Math.abs(t.diff))} since ${stamp(t.since)}`]);
   const head = !got('models', selected) ? 'Forecast not available yet' : !s ? `No storm of 1" or more in sight for ${r.name}` : s.from <= thisHour() ? `Current storm at ${r.name}` : `Next storm at ${r.name}`;
   put('storm', `<h2>${esc(head)}${oldTag(src('models'))}</h2>
-    ${s ? `<div><div class="big">${range(s.min, s.max)}</div><p class="bigcap">Average ${inches(s.avg)} across ${s.list.length} models<br>near ${r.upper_ft.toLocaleString()} ft</p></div>` : ''}
-    <dl>${rows.map(([a, b]) => `<dt>${a}</dt><dd>${esc(b)}</dd>`).join('')}</dl>`);
+    ${s ? `<div class="now"><p class="temp">${range(s.min, s.max)}</p><p><strong>Average ${inches(s.avg)}</strong><br>${s.list.length} models, near ${r.upper_ft.toLocaleString()} ft</p></div>` : ''}
+    ${rows.length ? `<dl class="facts">${rows.map(([a, b]) => `<div><dt>${a}</dt><dd>${esc(b)}</dd></div>`).join('')}</dl>` : ''}`);
 }
 
 /* ---------- weather ---------- */
@@ -165,9 +218,9 @@ function weather() {
   $('weather-title').textContent = `Weather at ${r.name}`;
   if (!w) {
     put('weather-note', ''); put('weather', `<p>${s.error ? 'Weather could not be loaded. It will try again soon.' : 'Loading weather…'}</p>`);
-    $('week-title').hidden = $('week').hidden = $('week-note').hidden = true; return;
+    $('week-drop').hidden = true; return;
   }
-  $('week-title').hidden = $('week').hidden = $('week-note').hidden = false;
+  $('week-drop').hidden = false;
   const c = w.current, d = w.daily, h = w.hourly, t = d.time.indexOf(today());
   put('weather-note', `Model estimate near ${r.upper_ft.toLocaleString()} ft${s.ok_at ? `, loaded ${esc(clock(s.ok_at))}` : ''}.${oldTag(s)}`);
   const facts = [
@@ -444,4 +497,6 @@ function radar() {
   $('frame').oninput = e => { playing = false; label(); show(Number(e.target.value)); };
   label();
 }
+// Dropdowns always start closed, even when the browser brings back a page it had kept open.
+addEventListener('pageshow', () => document.querySelectorAll('details').forEach(d => { d.open = false; }));
 load(); radar(); setInterval(header, 20000);
