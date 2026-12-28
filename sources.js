@@ -18,7 +18,16 @@ const SNOW = (() => {
     return `${wall}${off < 0 ? '-' : '+'}${two(Math.floor(a / 60))}:${two(a % 60)}`;
   }
 
+  // Weather sites hiccup often, so give each request a second chance before calling it failed.
   async function json(url) {
+    try { return await once(url); }
+    catch (e) {
+      if (/^HTTP 4(?!29)/.test(e.message)) throw e;
+      await new Promise(r => setTimeout(r, 1500 + Math.random() * 1500));
+      return once(url);
+    }
+  }
+  async function once(url) {
     const stop = new AbortController(), t = setTimeout(() => stop.abort(), 30000);
     try {
       const r = await fetch(url, { signal: stop.signal });
@@ -72,9 +81,23 @@ const SNOW = (() => {
       }
       return { days, issued: p.updateTime, elevation_ft: Math.round(p.elevation.value * 0.328084) * 10 };
     }),
-    alerts: () => perResort(async r => (await json(`https://api.weather.gov/alerts/active?point=${r.lat},${r.lon}`)).features.map(({ properties: p }) => ({
-      id: p.id, event: p.event, severity: p.severity, headline: p.headline, description: p.description, instruction: p.instruction, onset: p.onset, ends: p.ends || p.expires
-    }))),
+    // Official warnings. When weather.gov's warning service is down, Iowa State's copy of the same warnings fills in.
+    async alerts() {
+      try {
+        return await perResort(async r => (await json(`https://api.weather.gov/alerts/active?point=${r.lat},${r.lon}`)).features.map(({ properties: p }) => ({
+          id: p.id, event: p.event, severity: p.severity, headline: p.headline, description: p.description, instruction: p.instruction, onset: p.onset, ends: p.ends || p.expires
+        })));
+      } catch (e) {
+        console.warn('alerts: weather.gov', e.message, '- using Iowa State');
+        const day = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+        return perResort(async r => (await json(`${IEM}/json/vtec_events_bypoint.py?lat=${r.lat}&lon=${r.lon}&sdate=${day(-7)}&edate=${day(8)}`)).events
+          .filter(v => Date.parse(v.expire) > Date.now())
+          .map(v => ({
+            id: v.url, event: v.name, onset: v.issue, ends: v.expire, link: IEM + v.url,
+            description: `In effect from ${new Date(v.issue).toLocaleString('en-US', { weekday: 'long', hour: 'numeric', minute: '2-digit', timeZone: TZ })}. The National Weather Service's warning site is not responding, so this comes from Iowa State University's copy.`
+          })));
+      }
+    },
     async discussion() {
       const latest = (await json('https://api.weather.gov/products/types/AFD/locations/BTV'))['@graph'][0];
       const p = await json(`https://api.weather.gov/products/${latest.id}`);

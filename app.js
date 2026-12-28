@@ -83,7 +83,8 @@ function trend(id) {
   return { diff: shared.reduce((s, d) => s + daySpan(id, d).avg - b.days[id][d], 0), since: b.at };
 }
 const resort = id => data.resorts.find(r => r.id === id);
-const isOld = s => !s.ok_at || s.error || Date.now() - new Date(s.ok_at) > 75 * 60000;
+// One missed check is not "old": the last good data stays current for 75 minutes.
+const isOld = s => !s.ok_at || Date.now() - new Date(s.ok_at) > 75 * 60000;
 const oldTag = s => isOld(s) ? ` <span class="old">${s.ok_at ? 'Old data' : 'Not available'}</span>` : '';
 
 /* ---------- page parts ---------- */
@@ -113,7 +114,7 @@ function banners() {
   }
   for (const { a, names, texts } of Object.values(groups))
     html += `<div class="banner official">${ICON.warn}<strong>${esc(a.event)}${a.ends ? ` until ${esc(stamp(a.ends))}` : ''}</strong>
-      <details><summary>${names.length === data.resorts.length ? 'All seven mountains' : esc(listNames(names))}. Read the full notice</summary>${[...texts].map(t => `<pre>${esc(t)}</pre>`).join('')}</details></div>`;
+      <details><summary>${names.length === data.resorts.length ? 'All seven mountains' : esc(listNames(names))}. Read the full notice</summary>${[...texts].map(t => `<pre>${esc(t)}</pre>`).join('')}${a.link ? `<p><a href="${esc(a.link)}" target="_blank" rel="noopener">See the full warning</a></p>` : ''}</details></div>`;
   html += `<details class="settings"><summary>Powder alert settings</summary>
     <label>Forecast in 48 hours, at least <input type="number" min="1" max="48" step="1" data-limit="forecast" value="${limits.forecast}"> in</label>
     ${PHONE ? '' : `<label>Reported in 24 hours, at least <input type="number" min="1" max="48" step="1" data-limit="reported" value="${limits.reported}"> in</label>`}</details>`;
@@ -331,9 +332,9 @@ function feeds() {
 function header() {
   if (offline) { put('updated', `<span class="old">Tracker stopped</span> ${data ? 'Showing the last data loaded.' : 'Reload the page, or start the tracker again.'}`); $('refresh').disabled = true; return; }
   if (!data) return;
-  const list = Object.values(data.sources), ok = list.map(s => s.ok_at).filter(Boolean).sort((a, b) => new Date(a) - new Date(b)).pop(), bad = list.filter(isOld).length;
+  const list = Object.values(data.sources), ok = list.map(s => s.ok_at).filter(Boolean).sort((a, b) => new Date(a) - new Date(b)).pop(), bad = list.filter(isOld).map(s => s.name);
   const running = data.refreshing;
-  put('updated', running ? 'Checking for new data…' : ok ? `Updated <strong>${esc(clock(ok))}</strong> (${ago(ok)}). Next check ${esc(clock(data.next_check))}.${bad ? ` <span class="old">${bad} source${bad > 1 ? 's' : ''} out of date</span>` : ''}` : 'No data loaded yet.');
+  put('updated', running ? 'Checking for new data…' : ok ? `Updated <strong>${esc(clock(ok))}</strong> (${ago(ok)}). Next check ${esc(clock(data.next_check))}.${bad.length ? ` <span class="old">${bad.length > 2 ? `${bad.length} sources` : esc(bad.join(' and '))} out of date</span>` : ''}` : 'No data loaded yet.');
   $('refresh').disabled = running;
 }
 
