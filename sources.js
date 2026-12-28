@@ -6,7 +6,7 @@ const SNOW = (() => {
   const TZ = 'America/New_York', IEM = 'https://mesonet.agron.iastate.edu';
   const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
   const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage full or private browsing */ } };
-  let saved = read('snow-data-7', {}), history = read('snow-history-7', []), grids = read('snow-grids', {});
+  let saved = read('snow-data-8', {}), history = read('snow-history-7', []), grids = read('snow-grids', {});
   let lastTry = 0, wait = EVERY * 1000, busy = null;
 
   const wallFormat = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -49,8 +49,9 @@ const SNOW = (() => {
       });
     },
     async weather() {
-      const rows = await openMeteo({ daily: 'temperature_2m_max,temperature_2m_min,wind_speed_10m_max,wind_gusts_10m_max,weather_code', current: 'temperature_2m,wind_speed_10m,wind_gusts_10m' });
-      return perResort((r, i) => ({ daily: rows[i].daily, current: rows[i].current }));
+      const rows = await openMeteo({ daily: 'temperature_2m_max,temperature_2m_min,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant,precipitation_probability_max,rain_sum,sunset',
+        hourly: 'visibility,cloud_cover,apparent_temperature', current: 'temperature_2m,apparent_temperature,relative_humidity_2m,visibility,cloud_cover,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m,freezing_level_height' });
+      return perResort((r, i) => ({ daily: rows[i].daily, hourly: rows[i].hourly, current: rows[i].current }));
     },
     // Weather Service amounts come in multi-hour blocks (mm); spread each over its hours.
     nws: () => perResort(async r => {
@@ -117,7 +118,7 @@ const SNOW = (() => {
     })).then(() => {
       // After a failed check, such as no signal on the lift, try again in 3 minutes.
       wait = Object.values(saved).some(s => s.error) ? 3 * 60000 : EVERY * 1000;
-      remember(); write('snow-data-7', saved);
+      remember(); write('snow-data-8', saved);
     }).finally(() => { busy = null; });
     return busy;
   }

@@ -132,20 +132,63 @@ function tabs() {
 }
 
 function storm() {
-  const r = resort(selected), s = findStorm(selected), w = got('weather', selected), t = trend(selected);
-  const wd = w?.daily, i = wd ? wd.time.indexOf(today()) : -1;
+  const r = resort(selected), s = findStorm(selected), t = trend(selected);
   const rows = [];
   if (s) {
     rows.push(['Timing', `${s.from <= thisHour() ? 'Now' : when(s.from)} to ${when(s.to)}, approximately`]);
     if (s.peak) rows.push(['Heaviest', `${when(s.peak.from)} to ${when(s.peak.to)}, about ${inches(s.peak.avg)}`]);
   }
   if (t) rows.push(['Trend', Math.abs(t.diff) < 0.3 ? `Steady since ${stamp(t.since)}` : `7-day total ${t.diff > 0 ? 'up' : 'down'} ${inches(Math.abs(t.diff))} since ${stamp(t.since)}`]);
-  if (w) rows.push(['Now', `${Math.round(w.current.temperature_2m)}°F, wind ${Math.round(w.current.wind_speed_10m)} mph (model estimate)`]);
-  if (i >= 0) rows.push(['Today', `${Math.round(wd.temperature_2m_min[i])}° to ${Math.round(wd.temperature_2m_max[i])}°F, gusts to ${Math.round(wd.wind_gusts_10m_max[i])} mph`]);
   const head = !got('models', selected) ? 'Forecast not available yet' : !s ? `No storm of 1" or more in sight for ${r.name}` : s.from <= thisHour() ? `Current storm at ${r.name}` : `Next storm at ${r.name}`;
   put('storm', `<h2>${esc(head)}${oldTag(src('models'))}</h2>
     ${s ? `<div><div class="big">${range(s.min, s.max)}</div><p class="bigcap">Average ${inches(s.avg)} across ${s.list.length} models<br>near ${r.upper_ft.toLocaleString()} ft</p></div>` : ''}
     <dl>${rows.map(([a, b]) => `<dt>${a}</dt><dd>${esc(b)}</dd>`).join('')}</dl>`);
+}
+
+/* ---------- weather ---------- */
+const deg = n => n == null ? '–' : Math.round(n) + '°';
+const compass = d => d == null ? '' : ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(d / 45) % 8];
+function miles(ft) {
+  if (ft == null) return '–';
+  const m = ft / 5280;
+  return m >= 10 ? '10+ mi' : m < 0.1 ? 'Under 0.1 mi' : `${m < 3 ? Math.round(m * 10) / 10 : Math.round(m)} mi`;
+}
+const seeing = ft => ft == null ? '' : ft < 1320 ? 'very poor' : ft < 5280 ? 'poor' : ft < 15840 ? 'fair' : 'good';
+const cover = n => n == null ? '' : n < 25 ? 'Sunny' : n < 60 ? 'Partly cloudy' : n < 85 ? 'Mostly cloudy' : 'Cloudy';
+const CODES = [[0, 'Clear'], [1, 'Mostly clear'], [2, 'Partly cloudy'], [3, 'Cloudy'], [48, 'Fog'], [55, 'Drizzle'], [57, 'Freezing drizzle'], [61, 'Light rain'], [63, 'Rain'], [65, 'Heavy rain'], [67, 'Freezing rain'], [71, 'Light snow'], [73, 'Snow'], [75, 'Heavy snow'], [77, 'Snow grains'], [82, 'Rain showers'], [86, 'Snow showers'], [99, 'Thunderstorm']];
+const sky = c => (CODES.find(([max]) => c <= max) || [0, ''])[1];
+const middle = a => { const v = a.filter(n => n != null).sort((x, y) => x - y); return v.length ? v[Math.floor(v.length / 2)] : null; };
+
+function weather() {
+  const r = resort(selected), s = src('weather'), w = got('weather', selected);
+  $('weather-title').textContent = `Weather at ${r.name}`;
+  if (!w) {
+    put('weather-note', ''); put('weather', `<p>${s.error ? 'Weather could not be loaded. It will try again soon.' : 'Loading weather…'}</p>`);
+    $('week-title').hidden = $('week').hidden = $('week-note').hidden = true; return;
+  }
+  $('week-title').hidden = $('week').hidden = $('week-note').hidden = false;
+  const c = w.current, d = w.daily, h = w.hourly, t = d.time.indexOf(today());
+  put('weather-note', `Model estimate near ${r.upper_ft.toLocaleString()} ft${s.ok_at ? `, loaded ${esc(clock(s.ok_at))}` : ''}.${oldTag(s)}`);
+  const facts = [
+    ['Visibility', c.visibility == null ? null : `${miles(c.visibility)}, ${seeing(c.visibility)}`],
+    ['Wind', `${Math.round(c.wind_speed_10m)} mph ${compass(c.wind_direction_10m)}`], ['Gusts', `${Math.round(c.wind_gusts_10m)} mph`],
+    ['Cloud cover', c.cloud_cover == null ? null : `${Math.round(c.cloud_cover)}%`], ['Humidity', c.relative_humidity_2m == null ? null : `${Math.round(c.relative_humidity_2m)}%`],
+    ['Freezing level', c.freezing_level_height == null ? null : c.freezing_level_height < 500 ? 'Ground level' : `${(Math.round(c.freezing_level_height / 100) * 100).toLocaleString()} ft`],
+    ['Rain or snow today', t < 0 || d.precipitation_probability_max[t] == null ? null : `${d.precipitation_probability_max[t]}% chance`],
+    ['Sunset', t < 0 ? null : part(d.sunset[t], { hour: 'numeric', minute: '2-digit' })]].filter(x => x[1]);
+  put('weather', `<div class="now"><p class="temp">${deg(c.temperature_2m)}<span>F</span></p><p><strong>${sky(c.weather_code)}</strong><br>Feels like ${deg(c.apparent_temperature)}</p></div>
+    <dl class="facts">${facts.map(([a, b]) => `<div><dt>${a}</dt><dd>${esc(b)}</dd></div>`).join('')}</dl>`);
+
+  // Sky, visibility and wind chill cover ski hours only. Snow is the same model average used everywhere else.
+  put('week', `<table><thead><tr><th scope="col">Day</th><th scope="col" class="t">Sky</th><th scope="col">High / low</th><th scope="col">Feels like</th><th scope="col">Visibility</th><th scope="col">Wind</th><th scope="col">Gusts</th><th scope="col">Rain or snow</th><th scope="col">Snow</th><th scope="col">Rain</th></tr></thead><tbody>${d.time.map((day, i) => {
+    if (day < today()) return '';
+    const hrs = h.time.map((x, n) => x >= day + 'T08:00' && x <= day + 'T16:00' ? n : -1).filter(n => n >= 0);
+    const see = middle(hrs.map(n => h.visibility[n])), cloud = mean(hrs.map(n => h.cloud_cover[n]).filter(n => n != null)), cold = hrs.map(n => h.apparent_temperature[n]).filter(n => n != null);
+    const snow = daySpan(selected, day).avg, rain = d.rain_sum[i], wet = rain >= 0.05, chance = d.precipitation_probability_max[i];
+    const look = snow >= 0.5 && wet ? 'Snow and rain' : snow >= 4 ? 'Heavy snow' : snow >= 1 ? 'Snow' : wet ? 'Rain' : snow >= 0.3 ? 'Light snow' : see != null && see < 3300 ? 'Fog or low cloud' : cover(cloud);
+    return `<tr><th scope="row">${dayName(day)}</th><td class="t">${look || '–'}</td><td>${deg(d.temperature_2m_max[i])} / ${deg(d.temperature_2m_min[i])}</td><td>${cold.length ? deg(Math.min(...cold)) : '–'}</td><td>${miles(see)}</td><td>${Math.round(d.wind_speed_10m_max[i])} mph ${compass(d.wind_direction_10m_dominant[i])}</td><td>${Math.round(d.wind_gusts_10m_max[i])} mph</td><td>${chance == null ? '–' : chance + '%'}</td><td>${inches(snow)}</td><td>${rain == null ? '–' : rain < 0.01 ? '0"' : rain.toFixed(2) + '"'}</td></tr>`;
+  }).join('')}</tbody></table>`);
+  put('week-note', 'Sky, visibility and the coldest “feels like” are for 8 AM to 4 PM. Wind and gusts are the day’s strongest. Clouds sitting on the summit can make visibility much worse than shown. The rain or snow chance comes from a different model than the snow amount, so they sometimes disagree.');
 }
 
 function conditions() {
@@ -297,7 +340,7 @@ function header() {
 function render() {
   if (!data) return;
   if (!resort(selected)) selected = 'sugarbush';
-  for (const f of [header, banners, tabs, storm, conditions, timeline, chart, sourceTable, compare, reports, cams, notes, feeds]) {
+  for (const f of [header, banners, tabs, storm, weather, conditions, timeline, chart, sourceTable, compare, reports, cams, notes, feeds]) {
     try { f(); } catch (e) { console.error(f.name, e); }
   }
 }

@@ -42,7 +42,7 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font
 th,td{padding:9px 12px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line)}tr:last-child>*{border-bottom:0}
 th:first-child{text-align:left;position:sticky;left:0;background:var(--surface)}thead th{color:var(--ink2);font-weight:500;font-size:.85rem}
 tbody th{font-weight:500}tbody th small{display:block;color:var(--ink2);font-weight:400}.avg>*{font-weight:700}
-td.t{text-align:left}
+td.t,thead th.t{text-align:left}
 #map{height:440px;border-radius:10px;border:1px solid var(--line);margin-top:10px;background:var(--surface);z-index:0;display:grid;place-items:center}
 .leaflet-tooltip.place{padding:1px 6px;font-size:12px;font-weight:600;color:#14232e}
 .radarbar{display:flex;gap:14px;align-items:center;margin:10px 0 4px}.radarbar input{flex:1;accent-color:var(--snow)}
@@ -61,3 +61,5 @@ td.t{text-align:left}
 #timeline{margin-top:24px}#timeline .lead{max-width:75ch;margin-bottom:12px}.steps{list-style:none;margin:0 0 8px;padding:0;max-width:640px}
 .steps li{display:grid;grid-template-columns:1fr auto;gap:0 16px;padding:8px 0 8px 16px;border-left:3px solid var(--line)}
 .steps li.heavy,.steps li.steady{border-color:var(--snow)}.steps b{font-variant-numeric:tabular-nums}.steps small{color:var(--ink2);grid-column:1/-1;font-size:.88rem}
+
+.now{display:flex;align-items:center;gap:16px;margin-bottom:14px}.temp{font-size:3rem;font-weight:700;line-height:1;letter-spacing:-.03em}.temp span{font-size:1.4rem}#weather .facts{margin-bottom:22px}.after{margin:10px 0 0}
