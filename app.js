@@ -102,7 +102,7 @@ function banners() {
     if (coming.length) lines.push(`Next 48 hours: ${coming.map(x => `${esc(x.r.name)} about ${inches(x.s.avg)}`).join(' · ')}`);
     if (fell.length) lines.push(`Reported in the last 24 hours: ${fell.map(x => `${esc(x.r.name)} ${inches(x.n)}`).join(' · ')}`);
     const names = [...new Set([...fell, ...coming].map(x => x.r.name))];
-    html += `<div class="banner powder">${ICON.powder}<strong>Powder alert for ${names.length === data.resorts.length ? 'all five mountains' : esc(listNames(names))}</strong><div>${lines.join('<br>')}</div></div>`;
+    html += `<div class="banner powder">${ICON.powder}<strong>Powder alert for ${names.length === data.resorts.length ? 'all seven mountains' : esc(listNames(names))}</strong><div>${lines.join('<br>')}</div></div>`;
   }
   const groups = {};
   for (const r of data.resorts) for (const a of got('alerts', r.id) || []) {
@@ -113,7 +113,7 @@ function banners() {
   }
   for (const { a, names, texts } of Object.values(groups))
     html += `<div class="banner official">${ICON.warn}<strong>${esc(a.event)}${a.ends ? ` until ${esc(stamp(a.ends))}` : ''}</strong>
-      <details><summary>${names.length === data.resorts.length ? 'All five mountains' : esc(listNames(names))}. Read the full notice</summary>${[...texts].map(t => `<pre>${esc(t)}</pre>`).join('')}</details></div>`;
+      <details><summary>${names.length === data.resorts.length ? 'All seven mountains' : esc(listNames(names))}. Read the full notice</summary>${[...texts].map(t => `<pre>${esc(t)}</pre>`).join('')}</details></div>`;
   html += `<details class="settings"><summary>Powder alert settings</summary>
     <label>Forecast in 48 hours, at least <input type="number" min="1" max="48" step="1" data-limit="forecast" value="${limits.forecast}"> in</label>
     ${PHONE ? '' : `<label>Reported in 24 hours, at least <input type="number" min="1" max="48" step="1" data-limit="reported" value="${limits.reported}"> in</label>`}</details>`;
@@ -263,12 +263,12 @@ function reports() {
   }).join('')}</tbody></table>`);
 }
 
+// The chosen mountain's cameras. put() leaves them alone on a data refresh, so video keeps playing.
 function cams() {
-  if (last.cams) return; // never reload live video
-  const stakes = data.resorts.flatMap(r => r.cams.filter(c => c.stake).map(c => ({ ...c, r })));
-  put('cams', `<div class="stakes">${stakes.map(c => `<div><iframe src="${esc(c.embed)}" title="${esc(c.r.name + ' ' + c.name)}" loading="lazy" allow="encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe><p><a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.r.name)}: ${esc(c.name.toLowerCase())}</a></p></div>`).join('')}</div>
-    <h3>Other webcams</h3><p class="note">Only Sugarbush has a labeled snow stake cam so far.</p>
-    <dl class="camlist">${data.resorts.map(r => `<dt>${esc(r.name)}</dt><dd>${r.cams.filter(c => !c.stake).map(c => `<a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.name)}</a>`).join(' · ')}</dd>`).join('')}</dl>`);
+  const r = resort(selected), live = r.cams.filter(c => c.embed), links = r.cams.filter(c => !c.embed);
+  put('cams', `<h3>${esc(r.name)} webcams</h3>
+    <div class="stakes">${live.map(c => `<div><iframe src="${esc(c.embed)}" title="${esc(r.name + ' webcam: ' + c.name)}" loading="lazy" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe><p><a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.name)}</a></p></div>`).join('')}</div>
+    ${links.length ? `<p class="note">${links.map(c => `<a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.name)}</a>`).join(' · ')}</p>` : ''}`);
 }
 
 function notes() {
@@ -388,7 +388,7 @@ function radar() {
     sync();
     if (!marked && data) {
       marked = true;
-      const side = { sugarbush: 'left', bolton: 'left', smuggs: 'left', killington: 'right', jay: 'right' };
+      const side = { sugarbush: 'left', bolton: 'left', smuggs: 'left', killington: 'right', jay: 'right', stowe: 'right', madriver: 'right' };
       data.resorts.forEach(r => L.circleMarker([r.lat, r.lon], { radius: 5, color: '#fff', weight: 2, fillColor: '#14232e', fillOpacity: 1 }).addTo(map).bindTooltip(esc(r.name), { permanent: true, direction: side[r.id], className: 'place', offset: [side[r.id] === 'left' ? -6 : 6, 0] }));
     }
     if (!playing || document.hidden || !frames.length) return;

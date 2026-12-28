@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Live webcam</title>
+<style>html,body{margin:0;background:#1c2830}.hdrelay-player{width:100%}</style></head>
+<body><div class="hdrelay-player"></div>
+<script>
+// Shows one HDRelay camera, the player Killington and Jay Peak use on their own sites.
+const id = new URLSearchParams(location.search).get('id') || '';
+if (/^[0-9a-f-]{24,36}$/.test(id)) {
+  document.querySelector('.hdrelay-player').dataset.id = id;
+  const s = document.createElement('script'); s.src = 'https://manage.hdrelay.com/js/hdrelay.js'; document.body.append(s);
+}
+// Grow the frame to fit the picture plus the player's controls.
+new ResizeObserver(() => { const h = document.querySelector('.hdrelay-player').offsetHeight; if (frameElement && h > 60) frameElement.style.height = h + 'px'; }).observe(document.querySelector('.hdrelay-player'));
+</script></body></html>
