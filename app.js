@@ -7,7 +7,7 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private browsing */ } }
 };
 const PHONE = !!window.SNOW; // set by sources.js in the phone version, which has no server
-let data = null, offline = false, selected = store.get('resort', 'sugarbush'), view = store.get('view', '7d');
+let data = null, offline = false, selected = store.get('resort', 'sugarbush'), view = '48h';
 let limits = store.get('limits', { forecast: 6, reported: 4 });
 
 // Only touch the page when something changed, so open panels and scrolling survive updates.
@@ -75,6 +75,21 @@ function findStorm(id) {
     return { from, to, peak, ...s };
   }
   return null;
+}
+// Snow already down from the storm in progress: walk back from now until there is a lull of over 9 hours.
+function fallen(id, s = findStorm(id)) {
+  const m = got('models', id); if (!m) return null;
+  const now = thisHour(), snowing = m.time.map((t, i) => ({ t, v: mean(data.models.map(x => (m.snow[x.id] || [])[i]).filter(n => n != null)) || 0 }));
+  let start = null, dry = s && s.from > now ? (wall(s.from) - wall(now)) / 36e5 : 0;
+  if (dry > 9) return null;
+  for (const h of snowing.filter(h => h.t < now).reverse()) { if (h.v >= 0.02) { start = h.t; dry = 0; } else if (++dry > 9) break; }
+  const active = s && s.from <= now;
+  if (!start) return active ? { from: now, avg: 0, measured: null } : null;
+  const total = span(id, start, now);
+  if (total.avg == null || !active && total.avg < (s ? 0.5 : 1)) return null;
+  // Best report on the ground since the storm began.
+  const since = data.now.slice(19), near = (got('measured', id) || []).filter(x => new Date(x.time) > new Date(start + ':00' + since)).sort((x, y) => y.in - x.in)[0];
+  return { from: start, avg: total.avg, min: total.min, max: total.max, earlier: start === m.time[0], measured: near || null };
 }
 function trend(id) {
   const b = data.baseline; if (!b || !b.days[id]) return null;
@@ -183,9 +198,9 @@ function tabs() {
 }
 
 function storm() {
-  const r = resort(selected), s = findStorm(selected), t = trend(selected);
+  const r = resort(selected), s = findStorm(selected), t = trend(selected), f = fallen(selected, s), live = !!f;
   // Storm first when snow is in the forecast, otherwise weather first.
-  const wx = $('weather-section'), stormFirst = !!s || !got('models', selected);
+  const wx = $('weather-section'), stormFirst = !!s || live || !got('models', selected);
   if (stormFirst !== ($('storm').nextElementSibling === wx)) stormFirst ? wx.before($('storm')) : wx.after($('storm'));
   const rows = [];
   if (s) {
@@ -193,7 +208,9 @@ function storm() {
     if (s.peak) rows.push(['Heaviest', `${when(s.peak.from)} to ${when(s.peak.to)}, about ${inches(s.peak.avg)}`]);
   }
   if (t) rows.push(['Trend', Math.abs(t.diff) < 0.3 ? `Steady since ${stamp(t.since)}` : `7-day total ${t.diff > 0 ? 'up' : 'down'} ${inches(Math.abs(t.diff))} since ${stamp(t.since)}`]);
-  const head = !got('models', selected) ? 'Forecast not available yet' : !s ? `No storm of 1" or more in sight for ${r.name}` : s.from <= thisHour() ? `Current storm at ${r.name}` : `Next storm at ${r.name}`;
+  if (f) rows.push(['Fallen so far, estimate', f.avg < 0.1 ? 'Just getting started' : `About ${inches(f.avg)} since ${f.earlier ? 'before ' : ''}${when(f.from).replace('Today', 'today')}`]);
+  if (f?.measured) rows.push(['Most measured nearby', `${inches(f.measured.in)} at ${f.measured.city}, ${Math.max(1, Math.round(f.measured.miles))} mi away, ${stamp(f.measured.time)}`]);
+  const head = !got('models', selected) ? 'Forecast not available yet' : !s ? live ? `Storm winding down at ${r.name}` : `No storm of 1" or more in sight for ${r.name}` : live ? `Current storm at ${r.name}` : `Next storm at ${r.name}`;
   put('storm', `<h2>${esc(head)}${oldTag(src('models'))}</h2>
     ${s ? `<div class="now"><p class="temp">${range(s.min, s.max)}</p><p><strong>Average ${inches(s.avg)}</strong><br>${s.list.length} models, near ${r.upper_ft.toLocaleString()} ft</p></div>` : ''}
     ${rows.length ? `<dl class="facts">${rows.map(([a, b]) => `<div><dt>${a}</dt><dd>${esc(b)}</dd></div>`).join('')}</dl>` : ''}`);
@@ -287,12 +304,13 @@ function stormSteps(id, s) {
 function timeline() {
   const r = resort(selected), s = findStorm(selected), title = `<h3>Storm timeline for ${esc(r.name)}</h3>`;
   if (!got('models', selected)) { put('timeline', `${title}<p>Forecast not available yet.</p>`); return; }
-  if (!s) { put('timeline', `${title}<p>No storm of 1" or more in the 7-day forecast.</p>`); return; }
+  const f = fallen(selected, s), down = f ? f.avg : 0;
+  if (!s) { put('timeline', `${title}<p>${f ? `The storm is winding down. About ${inches(f.avg)} has fallen since ${esc(when(f.from).replace('Today', 'today'))}, with less than 1" still to come.` : 'No storm of 1" or more in the 7-day forecast.'}</p>`); return; }
   const at = t => `${hourName(t)} ${dayName(t) === 'Today' ? 'today' : dayName(t)}`;
   const start = s.from <= thisHour() ? 'Snow is likely falling now' : `Snow starts around ${at(s.from)}`;
   const word = { light: 'light snow or a lull', steady: 'steady snow', heavy: 'heavy snow' };
-  put('timeline', `${title}<p class="lead">${esc(`${start}, is heaviest from ${at(s.peak.from)} to ${at(s.peak.to)}, and winds down around ${at(s.to)}. Expect about ${inches(s.avg)} in all near ${r.upper_ft.toLocaleString()} ft.`)}</p>
-    <ol class="steps">${stormSteps(selected, s).map(p => `<li class="${p.kind}"><span>${esc(p.label)}: ${word[p.kind]}</span><b>${inches(p.avg)}</b><small>Storm total by ${esc(at(p.to))}: ${inches(p.soFar)}</small></li>`).join('')}</ol>
+  put('timeline', `${title}<p class="lead">${esc(`${start}, is heaviest from ${at(s.peak.from)} to ${at(s.peak.to)}, and winds down around ${at(s.to)}. ${down >= 0.1 ? `About ${inches(down)} has fallen so far, with about ${inches(s.avg)} more to come` : `Expect about ${inches(s.avg)} in all`} near ${r.upper_ft.toLocaleString()} ft.`)}</p>
+    <ol class="steps">${stormSteps(selected, s).map(p => `<li class="${p.kind}"><span>${esc(p.label)}: ${word[p.kind]}</span><b>${inches(p.avg)}</b><small>Storm total by ${esc(at(p.to))}: ${inches(p.soFar + down)}</small></li>`).join('')}</ol>
     <p class="note">Average of the weather models, for snow only. Times are approximate.${oldTag(src('models'))}</p>`);
 }
 
@@ -418,7 +436,7 @@ async function load() {
 document.addEventListener('click', e => {
   const r = e.target.closest('[data-resort]'), v = e.target.closest('[data-view]');
   if (r) { selected = r.dataset.resort; store.set('resort', selected); render(); }
-  if (v) { view = v.dataset.view; store.set('view', view); chart(); }
+  if (v) { view = v.dataset.view; chart(); }
 });
 document.addEventListener('change', e => {
   const k = e.target.dataset?.limit; if (!k) return;

@@ -50,7 +50,7 @@ const SNOW = (() => {
 
   const load = {
     async models() {
-      const rows = await openMeteo({ hourly: 'snowfall', models: models.map(m => m.id).join() });
+      const rows = await openMeteo({ hourly: 'snowfall', past_days: 3, models: models.map(m => m.id).join() });
       return perResort((r, i) => {
         const h = rows[i].hourly, snow = Object.fromEntries(models.map(m => [m.id, h['snowfall_' + m.id]]));
         if (Object.values(snow).every(v => !v || v.every(n => n == null))) throw new Error('no model data');
@@ -97,6 +97,15 @@ const SNOW = (() => {
             description: `In effect from ${new Date(v.issue).toLocaleString('en-US', { weekday: 'long', hour: 'numeric', minute: '2-digit', timeZone: TZ })}. The National Weather Service's warning site is not responding, so this comes from Iowa State University's copy.`
           })));
       }
+    },
+    // Snow measured on the ground by spotters and stations, within 12 miles of each mountain.
+    async measured() {
+      const utc = ms => new Date(ms).toISOString().slice(0, 16).replace(/[-T:]/g, ''), rad = Math.PI / 180;
+      const all = (await json(`${IEM}/geojson/lsr.geojson?wfos=BTV&sts=${utc(Date.now() - 4 * 864e5)}&ets=${utc(Date.now() + 36e5)}`)).features
+        .map(f => ({ p: f.properties, at: f.geometry.coordinates })).filter(x => x.p.typetext === 'SNOW' && Number(x.p.magf) > 0);
+      return perResort(async r => all.map(({ p, at: [lon, lat] }) => ({
+        in: Number(p.magf), city: p.city, time: /Z$/.test(p.valid) ? p.valid : p.valid + 'Z', miles: Math.hypot((lat - r.lat) * 69, (lon - r.lon) * 69 * Math.cos(r.lat * rad))
+      })).filter(x => x.miles <= 12));
     },
     async discussion() {
       const latest = (await json('https://api.weather.gov/products/types/AFD/locations/BTV'))['@graph'][0];
